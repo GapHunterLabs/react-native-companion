@@ -49,11 +49,14 @@ class DeviceOutputParserTest {
         val devices = DeviceOutputParser.parseSimctlDevices(output)
 
         assertEquals(3, devices.size)
-        assertEquals(IosSimulator("12345678-1234-1234-1234-123456789012", "iPhone 15", "Shutdown"), devices[0])
-        assertEquals(IosSimulator("87654321-4321-4321-4321-210987654321", "iPhone 15 Pro", "Booted"), devices[1])
+        assertEquals(IosSimulator("12345678-1234-1234-1234-123456789012", "iPhone 15", "Shutdown", "iOS 17.0"), devices[0])
+        assertEquals(IosSimulator("87654321-4321-4321-4321-210987654321", "iPhone 15 Pro", "Booted", "iOS 17.0"), devices[1])
         assertTrue(!devices[0].isBooted)
         assertTrue(devices[1].isBooted)
         assertEquals("Apple TV", devices[2].name)
+        assertEquals("tvOS 17.0", devices[2].runtime)
+        assertTrue("iPhones are iOS targets", devices[0].isIos && devices[1].isIos)
+        assertTrue("an Apple TV can't take run-ios", !devices[2].isIos)
     }
 
     @Test
