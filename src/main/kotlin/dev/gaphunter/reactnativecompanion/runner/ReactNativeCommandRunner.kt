@@ -75,7 +75,7 @@ object ReactNativeCommandRunner {
             throw ExecutionException("The app folder ${spec.workDirectory} doesn't exist anymore. Press Refresh.")
         }
         var commandLine = GeneralCommandLine(spec.executable)
-            .withParameters(spec.arguments)
+            .withParameters(forExecutable(spec.executable, spec.arguments))
             .withWorkDirectory(spec.workDirectory)
             .withCharset(Charsets.UTF_8)
             .withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.CONSOLE)
@@ -99,6 +99,30 @@ object ReactNativeCommandRunner {
 
     /** A short command (device list, version check) to run with a timeout, off the UI thread. */
     fun quick(executable: String, vararg arguments: String): GeneralCommandLine =
-        GeneralCommandLine(executable).withParameters(*arguments).withCharset(Charsets.UTF_8)
+        GeneralCommandLine(executable).withParameters(forExecutable(executable, arguments.toList())).withCharset(Charsets.UTF_8)
             .withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.CONSOLE)
+
+    /**
+     * On Windows a `.cmd` or `.bat` (npx, yarn, pnpm) runs through cmd.exe, which expands `%NAME%` anywhere in its
+     * command line, quotes or not: an argument `%SECRET%` would reach the CLI as the variable's value. Escaping `%`
+     * there isn't reliable (cmd.exe pairs `%` signs across the whole line, so an escape in one argument can meet a `%`
+     * in another; tested with `%%cd:~,%`), so such an argument is refused before anything starts. No argument the
+     * plugin builds today has one: preset args refuse `%`, and adb serials never have it. The message names the
+     * argument's position, never its value, which could be a secret.
+     *
+     * @throws ExecutionException for an argument with `%` to a Windows batch file.
+     */
+    internal fun forExecutable(executable: String, arguments: List<String>, isWindows: Boolean = SystemInfo.isWindows): List<String> {
+        val batch = executable.endsWith(".cmd", ignoreCase = true) || executable.endsWith(".bat", ignoreCase = true)
+        if (isWindows && batch) {
+            val at = arguments.indexOfFirst { '%' in it }
+            if (at >= 0) {
+                throw ExecutionException(
+                    "Argument ${at + 1} for ${File(executable).name} contains %, which cmd.exe would read as a variable on Windows. " +
+                        "It wasn't run.",
+                )
+            }
+        }
+        return arguments
+    }
 }

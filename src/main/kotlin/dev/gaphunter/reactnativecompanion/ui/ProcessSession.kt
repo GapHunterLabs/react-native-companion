@@ -118,8 +118,22 @@ class ProcessSession(
 
     val component: JComponent get() = this
 
-    /** Starts the first step. Safe to call from any thread. */
+    private val startLock = Any()
+
+    /**
+     * Starts the first step. Safe to call from any thread. A tab runs one process at a time: while it runs, another
+     * start does nothing (Restart is the way to run it again). A second process here would lose its first one, which
+     * would then outlive the tab, Stop and the IDE.
+     */
     fun start() {
+        synchronized(startLock) {
+            if (isRunning) return
+            begin()
+        }
+    }
+
+    /** Starts the first step without the running check: the restart path, called once the old process has ended. */
+    private fun begin() {
         if (steps.isEmpty()) return
         stopRequested = false
         results.clear()
@@ -168,7 +182,7 @@ class ProcessSession(
             restartRequested -> {
                 restartRequested = false
                 system("\n-- restarting --\n")
-                start()
+                begin() // the state still reads RUNNING here: the old process ended, the new one starts now
                 return
             }
             stopRequested -> {

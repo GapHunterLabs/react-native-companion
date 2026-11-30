@@ -27,9 +27,12 @@ object ExecutableResolver {
     ): File? {
         if (name.isBlank() || name.contains('/') || name.contains('\\')) return null
         val separator = if (isWindows) ';' else ':'
-        val dirs = (path ?: "").split(separator).map { it.trim().trim('"') }.filter { it.isNotEmpty() }
+        // A relative entry (`.`, `node_modules\.bin`, an empty segment) resolves against the IDE's own working folder,
+        // not the project: a file planted there must never run as `npx`. Only absolute folders are searched.
+        val dirs = (path ?: "").split(separator).map { it.trim().trim('"') }.filter { it.isNotEmpty() && isAbsoluteFolder(it, isWindows) }
         val names = if (isWindows) {
-            val extensions = (pathExt?.takeIf { it.isNotBlank() } ?: DEFAULT_PATHEXT).split(';').filter { it.isNotBlank() }
+            // `;;` or `; ;` is set but lists nothing: Windows' own default applies, as when it is missing.
+            val extensions = splitExtensions(pathExt).ifEmpty { splitExtensions(DEFAULT_PATHEXT) }
             if (extensions.any { name.endsWith(it, ignoreCase = true) }) listOf(name) else extensions.map { name + it.lowercase() }
         } else {
             listOf(name)
@@ -42,6 +45,12 @@ object ExecutableResolver {
         }
         return null
     }
+
+    private fun splitExtensions(value: String?): List<String> = (value ?: "").split(';').map { it.trim() }.filter { it.isNotEmpty() }
+
+    /** Absolute for the OS the PATH belongs to (passed in, so Windows rules are testable anywhere): `C:\x` or `\\server\share` on Windows, `/x` elsewhere. */
+    internal fun isAbsoluteFolder(dir: String, isWindows: Boolean): Boolean =
+        if (isWindows) Regex("""^[A-Za-z]:[\\/]""").containsMatchIn(dir) || dir.startsWith("\\\\") else dir.startsWith("/")
 }
 
 /**
@@ -73,13 +82,20 @@ object AndroidSdkLocator {
         return list
     }
 
-    /** `sdk.dir=C\:\\Users\\me\\AppData\\Local\\Android\\Sdk`: java.util.Properties escaping, read as such. */
+    /**
+     * `sdk.dir=C\:\\Users\\me\\AppData\\Local\\Android\\Sdk`: java.util.Properties escaping, read as such. A relative
+     * `sdk.dir` is resolved against the folder of `local.properties` (the app's `android/`), as Gradle does, never
+     * against the IDE's working folder. A Windows or Unix absolute path is kept as written on any OS.
+     */
     fun sdkDirFromLocalProperties(file: File): File? {
         if (!file.isFile) return null
         val props = java.util.Properties()
         return runCatching {
             file.inputStream().use { props.load(it) }
-            props.getProperty("sdk.dir")?.takeIf { it.isNotBlank() }?.let { File(it) }
+            props.getProperty("sdk.dir")?.trim()?.takeIf { it.isNotEmpty() }?.let { dir ->
+                val absolute = File(dir).isAbsolute || dir.startsWith("/") || dir.startsWith("\\") || Regex("""^[A-Za-z]:[\\/]""").containsMatchIn(dir)
+                if (absolute) File(dir) else File(file.absoluteFile.parentFile, dir)
+            }
         }.getOrNull()
     }
 

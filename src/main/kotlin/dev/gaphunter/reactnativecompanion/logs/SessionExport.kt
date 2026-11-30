@@ -44,7 +44,9 @@ object SessionExport {
             title = masker.mask(summary.title),
             device = summary.device?.let(masker::mask),
         )
-        val masked = lines.map { it.copy(text = masker.mask(it.text)) }
+        // Masked as one text, so a secret printed over several lines (a private key) is masked whole.
+        val texts = masker.maskLines(lines.map { it.text })
+        val masked = lines.mapIndexed { i, line -> line.copy(text = texts[i]) }
         return when (format) {
             Format.MARKDOWN -> markdown(s, masked, dropped)
             Format.JSON -> json(s, masked, dropped)
@@ -60,28 +62,45 @@ object SessionExport {
 
     private fun status(s: SessionSummary): String = when {
         s.endedAt == null -> "still running"
+        s.exitCode == null -> "failed to start" // the command never ran, so there is no exit code to show
         s.exitCode == 0 -> "finished (exit code 0)"
         else -> "failed (exit code ${s.exitCode})"
     }
 
+    /** One table cell: a `|` would end the cell and a newline the row (simulator names are the user's own). */
+    private fun cell(text: String): String = text.replace(Regex("""[\r\n]+"""), " ").replace("|", "\\|")
+
+    /** Text inside a code span in a cell: a backtick would end the span. */
+    private fun codeCell(text: String): String = cell(text.replace("`", "'"))
+
+    /**
+     * The log block's fence. Backticks unless the log holds them; then tildes, one longer than the longest run of
+     * tildes in the log (at least 4), so no log line can close the block early.
+     */
+    private fun fenceFor(lines: List<LogLine>): String {
+        if (lines.none { it.text.contains("```") }) return "```"
+        val longest = lines.maxOfOrNull { line -> Regex("~+").findAll(line.text).maxOfOrNull { it.value.length } ?: 0 } ?: 0
+        return "~".repeat(maxOf(4, longest + 1))
+    }
+
     private fun markdown(s: SessionSummary, lines: List<LogLine>, dropped: Long): String {
-        val fence = if (lines.any { it.text.contains("```") }) "~~~~" else "```"
+        val fence = fenceFor(lines)
         return buildString {
-            appendLine("# ${s.title}")
+            appendLine("# ${s.title.replace(Regex("""[\r\n]+"""), " ")}")
             appendLine()
             appendLine("| | |")
             appendLine("|---|---|")
-            appendLine("| Command | `${s.command.replace("`", "'")}` |")
-            appendLine("| App folder | `${s.appDirectory}` |")
-            appendLine("| Toolchain | ${s.toolchain}, ${s.packageManager} |")
-            s.device?.let { appendLine("| Device | $it |") }
-            s.envFile?.let { appendLine("| Environment file | `$it` (values not included) |") }
+            appendLine("| Command | `${codeCell(s.command)}` |")
+            appendLine("| App folder | `${codeCell(s.appDirectory)}` |")
+            appendLine("| Toolchain | ${cell(s.toolchain)}, ${cell(s.packageManager)} |")
+            s.device?.let { appendLine("| Device | ${cell(it)} |") }
+            s.envFile?.let { appendLine("| Environment file | `${codeCell(it)}` (values not included) |") }
             appendLine("| Started | ${ISO.format(s.startedAt.atOffset(ZoneOffset.UTC))} |")
             duration(s)?.let { appendLine("| Duration | $it |") }
             appendLine("| Result | ${status(s)} |")
-            appendLine("| Plugin | React Native Companion ${s.pluginVersion} |")
-            appendLine("| IDE | ${s.ideVersion} |")
-            appendLine("| OS | ${s.os} |")
+            appendLine("| Plugin | React Native Companion ${cell(s.pluginVersion)} |")
+            appendLine("| IDE | ${cell(s.ideVersion)} |")
+            appendLine("| OS | ${cell(s.os)} |")
             appendLine()
             appendLine(
                 "Secrets were masked as `${SecretMasker.MASK}` (known token formats, `key=value` pairs whose key names a secret, " +

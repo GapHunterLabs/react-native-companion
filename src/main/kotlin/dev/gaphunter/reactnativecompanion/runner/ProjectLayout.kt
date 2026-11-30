@@ -1,6 +1,17 @@
 package dev.gaphunter.reactnativecompanion.runner
 
+import com.google.gson.JsonParser
 import java.io.File
+
+/**
+ * True if [dir] is [root] or below it. Compares whole path segments: `project-other` is not inside `project`. A root
+ * that already ends in a separator (a drive root such as `C:\`) gets no second one.
+ */
+internal fun isInside(dir: File, root: File): Boolean {
+    if (dir == root) return true
+    val prefix = if (root.path.endsWith(File.separator)) root.path else root.path + File.separator
+    return dir.path.startsWith(prefix)
+}
 
 /**
  * Which package manager runs the CLI. `npx` works in most projects, but not
@@ -28,11 +39,12 @@ enum class PackageManager(val displayName: String, val executable: String, val p
          */
         fun detect(appDirectory: File, rootDirectory: File): PackageManager {
             val root = rootDirectory.canonicalFile
-            var dir: File? = appDirectory.canonicalFile
+            // A folder outside the project (`project-other` next to `project`) is never read: start at the root.
+            var dir: File? = appDirectory.canonicalFile.takeIf { isInside(it, root) } ?: root
             while (dir != null) {
                 fromFolder(dir)?.let { return it }
                 if (dir == root) break
-                dir = dir.parentFile?.takeIf { it.path.startsWith(root.path) }
+                dir = dir.parentFile?.takeIf { isInside(it, root) }
             }
             return NPM
         }
@@ -74,7 +86,8 @@ object AppDirectoryDiscovery {
     const val MAX_DEPTH = 4
     const val MAX_RESULTS = 20
 
-    private val APP_DEPENDENCY = Regex(""""(react-native|expo)"\s*:\s*"""")
+    private val APP_SECTIONS = listOf("dependencies", "devDependencies")
+    private val APP_PACKAGES = listOf("react-native", "expo")
 
     private val SKIPPED = setOf(
         "node_modules", ".git", "android", "ios", "build", "dist", "out", ".expo", "Pods", ".gradle", ".idea",
@@ -109,15 +122,25 @@ object AppDirectoryDiscovery {
         return try {
             val root = rootDirectory.canonicalFile
             val dir = (if (relativePath == "." || relativePath.isEmpty()) root else File(root, relativePath)).canonicalFile
-            dir.takeIf { (it == root || it.path.startsWith(root.path + File.separator)) && it.isDirectory }
+            dir.takeIf { isInside(it, root) && it.isDirectory }
         } catch (e: java.io.IOException) {
             null
         }
     }
 
+    /**
+     * An app depends on `react-native` or `expo` in `dependencies` or `devDependencies`. A library that only lists
+     * them in `peerDependencies` (a shared UI package in a monorepo) is not one, and neither is an `"expo": { ... }`
+     * configuration object. A package.json that doesn't parse is not an app.
+     */
     private fun isApp(dir: File): Boolean {
         val packageJson = File(dir, "package.json").takeIf { it.isFile && it.length() < 1_000_000 } ?: return false
-        return APP_DEPENDENCY.containsMatchIn(runCatching { packageJson.readText() }.getOrDefault(""))
+        val obj = runCatching { JsonParser.parseString(packageJson.readText()) }.getOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+            ?: return false
+        return APP_SECTIONS.any { section ->
+            val deps = obj.get(section)?.takeIf { it.isJsonObject }?.asJsonObject ?: return@any false
+            APP_PACKAGES.any { deps.has(it) }
+        }
     }
 
     private fun isLink(f: File): Boolean = runCatching { java.nio.file.Files.isSymbolicLink(f.toPath()) }.getOrDefault(true)

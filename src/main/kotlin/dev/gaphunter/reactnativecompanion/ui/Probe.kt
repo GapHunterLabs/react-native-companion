@@ -15,6 +15,7 @@ import dev.gaphunter.reactnativecompanion.runner.PackageManager
 import dev.gaphunter.reactnativecompanion.runner.Platform
 import dev.gaphunter.reactnativecompanion.runner.PortProbe
 import dev.gaphunter.reactnativecompanion.runner.ReactNativeCommandRunner
+import dev.gaphunter.reactnativecompanion.runner.isInside
 import java.io.File
 
 /**
@@ -106,7 +107,8 @@ object Probe {
         var dir = appDirectory.canonicalFile
         while (dir != root) {
             dir = dir.parentFile ?: return false
-            if (!dir.path.startsWith(root.path)) return false
+            // Whole path segments: `project-other` is not inside `project`, so its node_modules don't count.
+            if (!isInside(dir, root)) return false
             if (File(dir, "node_modules").isDirectory) return true
         }
         return false

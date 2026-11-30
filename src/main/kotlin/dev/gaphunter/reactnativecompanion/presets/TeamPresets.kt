@@ -6,6 +6,9 @@ import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import com.google.gson.JsonPrimitive
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
+import java.io.StringReader
 import dev.gaphunter.reactnativecompanion.runner.Action
 import dev.gaphunter.reactnativecompanion.runner.AppDirectoryDiscovery
 import dev.gaphunter.reactnativecompanion.runner.EnvProfileDiscovery
@@ -45,6 +48,7 @@ object TeamPresets {
     const val MAX_ARG_LENGTH = 200
     const val MAX_NAME_LENGTH = 60
     const val MAX_FILE_BYTES = 256 * 1024
+    const val MAX_DEPTH = 32
 
     private val PRESET_KEYS = setOf("name", "action", "app", "env", "clearCache", "port", "devClient", "installRelease", "args")
     private val SAFE_ARG = Regex("""^-[A-Za-z0-9_\-=.,:/@+]*$""")
@@ -66,6 +70,7 @@ object TeamPresets {
             throw InvalidPresets("$FILE_NAME isn't valid JSON: ${e.cause?.message ?: e.message}")
         }
         if (!root.isJsonObject) throw InvalidPresets("$FILE_NAME must be a JSON object with \"version\" and \"presets\"")
+        repeatedKey(json)?.let { throw InvalidPresets(it) }
         val obj = root.asJsonObject
         obj.keySet().filter { it != "version" && it != "presets" }.firstOrNull()?.let { throw InvalidPresets("unknown key \"$it\" at the top level") }
         val version = obj.get("version")
@@ -75,10 +80,46 @@ object TeamPresets {
         val array: JsonArray = presets.asJsonArray
         if (array.size() > MAX_PRESETS) throw InvalidPresets("\"presets\" has ${array.size()} entries; the maximum is $MAX_PRESETS")
         val result = array.mapIndexed { i, element -> preset("presets[$i]", element, projectRoot) }
-        result.groupBy { it.name.lowercase() }.values.firstOrNull { it.size > 1 }?.let {
-            throw InvalidPresets("two presets are named \"${it.first().name}\"")
+        // "Dev" and "Dev " look the same in the preset list.
+        result.groupBy { it.name.trim().lowercase() }.values.firstOrNull { it.size > 1 }?.let {
+            throw InvalidPresets("two presets are named \"${it.first().name.trim()}\"")
         }
         return result
+    }
+
+    /**
+     * A key written twice in one object keeps only its last value, so a reviewer reading the first one would expect
+     * another command. Returns the first repetition, named by where it is, or null. The walk stops at [MAX_DEPTH]: the
+     * file is 3 levels deep, and a hostile one nested thousands of levels must be an error, not a stack overflow.
+     */
+    private fun repeatedKey(json: String): String? {
+        val reader = JsonReader(StringReader(json))
+        @Suppress("DEPRECATION")
+        reader.isLenient = true // the same leniency as JsonParser.parseString, which already accepted the file
+        fun walk(where: String, depth: Int): String? {
+            if (depth > MAX_DEPTH) throw InvalidPresets("$FILE_NAME is nested more than $MAX_DEPTH levels deep")
+            when (reader.peek()) {
+                JsonToken.BEGIN_OBJECT -> {
+                    reader.beginObject()
+                    val seen = HashSet<String>()
+                    while (reader.hasNext()) {
+                        val key = reader.nextName()
+                        if (!seen.add(key)) return "${where.ifEmpty { "the top level" }}: key \"$key\" appears twice"
+                        walk(if (where.isEmpty()) key else "$where.$key", depth + 1)?.let { return it }
+                    }
+                    reader.endObject()
+                }
+                JsonToken.BEGIN_ARRAY -> {
+                    reader.beginArray()
+                    var i = 0
+                    while (reader.hasNext()) walk("$where[${i++}]", depth + 1)?.let { return it }
+                    reader.endArray()
+                }
+                else -> reader.skipValue()
+            }
+            return null
+        }
+        return walk("", 0)
     }
 
     private fun preset(where: String, element: JsonElement, projectRoot: File?): Preset {
@@ -87,8 +128,10 @@ object TeamPresets {
         o.keySet().firstOrNull { it !in PRESET_KEYS }?.let { throw InvalidPresets("$where: unknown key \"$it\"") }
 
         val name = string(o, "name", where) ?: throw InvalidPresets("$where.name is required")
-        if (name.isBlank() || name.length > MAX_NAME_LENGTH || name.any { it.isISOControl() }) {
-            throw InvalidPresets("$where.name must be 1 to $MAX_NAME_LENGTH characters, without control characters")
+        // The file is shared through git: an invisible formatting character (zero-width space, a right-to-left
+        // override, a soft hyphen) makes a name look like another preset, or read backwards, in the tool window.
+        if (name.isBlank() || name.length > MAX_NAME_LENGTH || name.any { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }) {
+            throw InvalidPresets("$where.name must be 1 to $MAX_NAME_LENGTH characters, without control or invisible formatting characters")
         }
         val actionName = string(o, "action", where) ?: throw InvalidPresets("$where.action is required")
         val action = Action.fromPresetName(actionName)
@@ -113,7 +156,7 @@ object TeamPresets {
             if (!isInt(it) || it.asInt !in 1024..65535) throw InvalidPresets("$where.port must be a whole number from 1024 to 65535")
             it.asInt
         }
-        val args = o.get("args")?.let { argsOf(where, it) } ?: emptyList()
+        val args = o.get("args")?.let { argsOf(where, it, action) } ?: emptyList()
 
         return Preset(
             name = name,
@@ -130,7 +173,26 @@ object TeamPresets {
         )
     }
 
-    private fun argsOf(where: String, element: JsonElement): List<String> {
+    /**
+     * Flags the plugin sets itself, each with where a preset says it instead. A second copy in `args` would leave the
+     * CLI with two values for one question (`--port=9000` next to the port the run uses).
+     */
+    private val PLUGIN_FLAGS = mapOf(
+        "--port" to "the preset's \"port\"",
+        "--deviceId" to "the device picked in the tool window",
+        "--device" to "the device picked in the tool window",
+        "--udid" to "the device picked in the tool window",
+        "--no-packager" to "the tool window, which decides it",
+        "--no-bundler" to "the tool window, which decides it",
+        "--reset-cache" to "the preset's \"clearCache\"",
+        "--clear" to "the preset's \"clearCache\"",
+        "--dev-client" to "the preset's \"devClient\"",
+    )
+
+    /** A release sets its own build type; on a run, `--mode=stagingDebug` picks a variant and is allowed. */
+    private val RELEASE_FLAGS = setOf("--mode", "--variant", "--configuration")
+
+    private fun argsOf(where: String, element: JsonElement, action: Action): List<String> {
         if (!element.isJsonArray) throw InvalidPresets("$where.args must be an array of strings")
         val array = element.asJsonArray
         if (array.size() > MAX_ARGS) throw InvalidPresets("$where.args has ${array.size()} entries; the maximum is $MAX_ARGS")
@@ -142,6 +204,11 @@ object TeamPresets {
                 throw InvalidPresets(
                     "$where.args[$i] must be a single flag starting with \"-\", with letters, digits and _-=.,:/@+ only",
                 )
+            }
+            val flag = arg.substringBefore('=')
+            PLUGIN_FLAGS[flag]?.let { instead -> throw InvalidPresets("$where.args[$i]: $flag is set by the plugin; use $instead") }
+            if (action.isRelease && flag in RELEASE_FLAGS) {
+                throw InvalidPresets("$where.args[$i]: $flag is set by the plugin for \"${action.presetName}\"")
             }
             arg
         }

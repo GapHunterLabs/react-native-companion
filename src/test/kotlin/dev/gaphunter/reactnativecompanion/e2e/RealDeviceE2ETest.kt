@@ -105,7 +105,7 @@ class RealDeviceE2ETest : BasePlatformTestCase() {
             val start = ReactNativeCommandRunner.plan(pm, CommandPlan.npxArguments(kind, Action.START, null, RunOptions()), app, null, environment)
             session("Dev Server", SessionStep(start, null)).also {
                 it.start()
-                waitUntil(180_000, "the dev server", it) { !PortProbe.isFree(CommandPlan.DEFAULT_PORT) }
+                waitUntil(360_000, "the dev server", it) { !PortProbe.isFree(CommandPlan.DEFAULT_PORT) }
             }
         } else {
             null

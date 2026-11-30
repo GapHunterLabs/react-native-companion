@@ -79,7 +79,12 @@ data class RunOptions(
     val installRelease: Boolean = false,
     val noBundler: Boolean = false,
     val extraArgs: List<String> = emptyList(),
-)
+) {
+    init {
+        // Fail where the options are built: an impossible port never reaches a CLI as `--port 0`.
+        require(port == null || port in 1..65535) { "port must be between 1 and 65535, was $port" }
+    }
+}
 
 /**
  * The exact CLI arguments for an action. Flags come from each CLI's own

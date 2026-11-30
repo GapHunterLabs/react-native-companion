@@ -116,12 +116,26 @@ object Doctor {
                 Status.WARNING, "Android devices", "$usable ready, $noPermissions without permissions",
                 "adb can't open the device: on Linux, add the Android udev rules.",
             )
-            offline > 0 -> Check(
-                Status.WARNING, "Android devices", "$usable ready, $offline offline",
-                "Reconnect the cable, or run `adb kill-server` and press Refresh.",
-            )
+            offline > 0 -> Check(Status.WARNING, "Android devices", "$usable ready, $offline offline", offlineFix(devices))
             usable == 0 -> Check(Status.INFO, "Android devices", "none connected", "Connect a phone with USB debugging on, or start an emulator.")
             else -> Check(Status.OK, "Android devices", "$usable ready")
+        }
+    }
+
+    /**
+     * A cable is the fix for a USB device only. A phone on wireless debugging goes offline when its screen locks or
+     * the Wi-Fi drops, and its port changes when wireless debugging restarts: it reconnects with `adb connect`.
+     */
+    private fun offlineFix(devices: List<AndroidDevice>): String {
+        val offline = devices.filter { it.state == "offline" }
+        val wired = offline.any { !it.isWireless }
+        val wireless = offline.any { it.isWireless }
+        val cable = "Reconnect the cable, or run `adb kill-server`"
+        val wifi = "On the phone, turn Wireless debugging off and on, then run `adb connect` with the address and port it shows"
+        return when {
+            wired && wireless -> "$cable. For a phone on Wi-Fi: ${wifi.replaceFirstChar { it.lowercase() }}. Then press Refresh."
+            wireless -> "$wifi, then press Refresh."
+            else -> "$cable and press Refresh."
         }
     }
 

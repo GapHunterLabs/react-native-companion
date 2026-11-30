@@ -16,6 +16,9 @@ data class AndroidDevice(val serial: String, val state: String, val model: Strin
     val displayName: String get() = model?.replace('_', ' ')?.let { "$it ($serial)" } ?: serial
 
     val isEmulator: Boolean get() = serial.startsWith("emulator-")
+
+    /** Connected through wireless debugging: `ip:port`, `[ipv6]:port` or an mDNS name. USB serials have no `:`. */
+    val isWireless: Boolean get() = ':' in serial || "._adb-tls-connect." in serial
 }
 
 data class IosSimulator(val udid: String, val name: String, val state: String, val runtime: String? = null) {
@@ -27,8 +30,12 @@ data class IosSimulator(val udid: String, val name: String, val state: String, v
 
 object DeviceOutputParser {
 
-    /** Characters an adb serial can contain (USB serials, `emulator-5554`, `ip:port`, mDNS names). */
-    val SAFE_SERIAL = Regex("""^[A-Za-z0-9._:\-]+$""")
+    /**
+     * Serials adb prints: USB serials, `emulator-5554`, `ip:port`, mDNS names (`adb-<serial>-<id>._adb-tls-connect._tcp`)
+     * and wireless debugging over IPv6 (`[2001:db8::ad32]:39323`, optionally with a zone such as `%wlan0`). A serial
+     * starts with a letter or digit: one starting with `-` would reach the CLI as an option, not as a device.
+     */
+    val SAFE_SERIAL = Regex("""^(?:[A-Za-z0-9][A-Za-z0-9._:\-]*|\[[0-9A-Fa-f:.]+(?:%[A-Za-z0-9._\-]+)?]:\d{1,5})$""")
 
     /** A simulator UDID. */
     val SAFE_UDID = Regex("""^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$""")
@@ -48,8 +55,11 @@ object DeviceOutputParser {
      */
     fun parseAdbDevices(output: String): List<AndroidDevice> {
         val lines = output.lines()
+        // Without the header adb printed an error ("error: protocol fault", "cannot connect to daemon"): its words
+        // are not serials, so there is no list to read.
         val header = lines.indexOfFirst { it.trim().startsWith("List of devices attached") }
-        val body = if (header >= 0) lines.drop(header + 1) else lines
+        if (header < 0) return emptyList()
+        val body = lines.drop(header + 1)
         return body.mapNotNull { raw ->
             val line = raw.trim()
             if (line.isEmpty() || line.startsWith("*")) return@mapNotNull null
@@ -77,7 +87,9 @@ object DeviceOutputParser {
      * runtime profile not found)`) don't match the device line shape and are
      * skipped.
      */
-    private val SIMCTL_DEVICE_LINE = Regex("""^\s*(.+?)\s+\(([0-9A-Fa-f-]{36})\)\s+\((\w+)\)\s*$""")
+    // The state can be two words while a simulator changes ("Shutting Down"); an unavailable line ends in
+    // "(unavailable, ...)", whose comma no state has, so it still doesn't match.
+    private val SIMCTL_DEVICE_LINE = Regex("""^\s*(.+?)\s+\(([0-9A-Fa-f-]{36})\)\s+\(([A-Za-z]+(?: [A-Za-z]+)*)\)\s*$""")
     private val SIMCTL_RUNTIME_HEADER = Regex("""^\s*--\s*(.+?)\s*--\s*$""")
 
     fun parseSimctlDevices(output: String): List<IosSimulator> {

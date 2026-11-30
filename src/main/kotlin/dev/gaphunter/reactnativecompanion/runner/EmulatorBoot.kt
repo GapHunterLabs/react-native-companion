@@ -36,6 +36,8 @@ object EmulatorBoot {
         now: () -> Long = System::currentTimeMillis,
         sleep: (Long) -> Unit = { Thread.sleep(it) },
     ): Result {
+        // A wait with no time to wait is a caller's mistake: fail here instead of reporting a timeout that never waited.
+        require(timeoutMs > 0) { "timeout must be positive, was $timeoutMs ms" }
         val deadline = now() + timeoutMs
         var serial: String? = null
         while (now() < deadline) {

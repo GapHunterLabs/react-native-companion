@@ -11,10 +11,19 @@ object InteractivePrompt {
     private val SHAPES = listOf(
         Regex("""(?m)^\s*\?\s+.+\s[»›]"""),
         Regex("""(?i)use arrow[- ]keys"""),
-        Regex("""(?m)\((y/N|Y/n|y/n)\)\s*$"""),
+        // A confirmation at the end of a line, in any case and bracket style: `(y)` (npx installing a package),
+        // `(Y/n)`, `(y/N): ` (sdkmanager licenses), `(Y/N)? ` (cmd.exe after Ctrl+C), `[y/N]`.
+        Regex("""(?im)[(\[](?:y/n|y)[)\]]\s*[?:]?\s*$"""),
     )
 
-    fun looksLikePrompt(text: String): Boolean = text.length <= 4_000 && SHAPES.any { it.containsMatchIn(text) }
+    /** Colour and cursor codes that prompts and inquirer print when they think they're on a terminal. */
+    private val ANSI = Regex("""\x1B\[[0-9;?]*[ -/]*[@-~]""")
+
+    fun looksLikePrompt(text: String): Boolean {
+        if (text.length > 4_000) return false
+        val plain = text.replace(ANSI, "")
+        return SHAPES.any { it.containsMatchIn(plain) }
+    }
 
     const val MESSAGE =
         "\nThe command is asking a question, and this tab can't answer it (it isn't a terminal). " +
