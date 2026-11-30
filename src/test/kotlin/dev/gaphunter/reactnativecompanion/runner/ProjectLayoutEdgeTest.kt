@@ -162,9 +162,30 @@ class ProjectLayoutEdgeTest {
     fun resolveAcceptsEquivalentSpellingsInsideTheProject() {
         write("apps/mobile/package.json", app)
         val expected = File(root, "apps/mobile").canonicalFile
-        for (path in listOf("apps/mobile", "apps/mobile/", "apps\\mobile", "./apps/mobile", "apps/../apps/mobile", "apps/./mobile")) {
+        // A backslash separates folders on Windows only; elsewhere it can be part of a folder name. Presets normalise it
+        // before they get here (see TeamPresetsEdgeTest).
+        val windowsOnly = if (File.separatorChar == '\\') listOf("apps\\mobile") else emptyList()
+        for (path in listOf("apps/mobile", "apps/mobile/", "./apps/mobile", "apps/../apps/mobile", "apps/./mobile") + windowsOnly) {
             assertEquals(path, expected, AppDirectoryDiscovery.resolve(root, path))
         }
+    }
+
+    /** A preset written on Windows (`apps\mobile`) finds its folder on macOS and Linux too. */
+    @Test
+    fun aPresetWithABackslashFindsItsFolderOnEveryOs() {
+        write("apps/mobile/package.json", app)
+        val preset = dev.gaphunter.reactnativecompanion.presets.TeamPresets.parse(
+            """{"version": 1, "presets": [{"name": "x", "action": "start", "app": "apps\\mobile"}]}""", root,
+        ).single()
+        assertEquals("apps/mobile", preset.app)
+    }
+
+    @Test
+    fun theExecutableNameIgnoresWhichOsWroteThePath() {
+        assertEquals("npx.cmd", executableName("C:\\nodejs\\npx.cmd"))
+        assertEquals("npx", executableName("/usr/local/bin/npx"))
+        assertEquals("yarn.bat", executableName("C:/Yarn/yarn.bat"))
+        assertEquals("bun", executableName("bun"))
     }
 
     @Test

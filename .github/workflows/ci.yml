@@ -88,11 +88,18 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Install the emulator and create an AVD
         run: |
+          # avdmanager and the emulator don't always agree on where AVDs live (~/.android vs ~/.config/.android):
+          # one folder for both, kept for the next steps, and a stop here if the emulator doesn't list the AVD.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKM" --licenses > /dev/null
           "$SDKM" "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64" > /dev/null
-          echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n rnc_e2e -k "system-images;android-35;google_apis;x86_64" --force
-          "$ANDROID_HOME/emulator/emulator" -list-avds
+          echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n rnc_e2e -k "system-images;android-35;google_apis;x86_64" -p "$ANDROID_AVD_HOME/rnc_e2e.avd" --force
+          AVDS="$("$ANDROID_HOME/emulator/emulator" -list-avds)"
+          echo "$AVDS"
+          echo "$AVDS" | grep -qx rnc_e2e || { echo "::error::the emulator doesn't list rnc_e2e in $ANDROID_AVD_HOME"; ls -la "$ANDROID_AVD_HOME" "$HOME/.config/.android/avd" 2>/dev/null; exit 1; }
       - name: Start Emulator, as the Pro button does
         env:
           RNC_E2E_AVD: rnc_e2e

@@ -8,6 +8,9 @@ import com.intellij.openapi.util.SystemInfo
 import com.intellij.util.io.BaseOutputReader
 import java.io.File
 
+/** The last part of a path written with `/` or `\`, whatever the OS the plugin runs on (File.name splits on one only). */
+internal fun executableName(path: String): String = path.substringAfterLast('/').substringAfterLast('\\')
+
 /**
  * One fully resolved command: what runs, where, and with which extra
  * environment. Built by [ReactNativeCommandRunner.plan]; shown to the user
@@ -23,7 +26,7 @@ data class CommandSpec(
     /** For display: the command as the user would type it. Never includes environment values. */
     val displayLine: String
         get() {
-            val exe = File(executable).name.removeSuffix(".cmd").removeSuffix(".exe").removeSuffix(".bat")
+            val exe = executableName(executable).removeSuffix(".cmd").removeSuffix(".exe").removeSuffix(".bat")
             val env = envFile?.let { "ENVFILE=$it " } ?: ""
             return env + (listOf(exe) + arguments).joinToString(" ") { if (it.any(Char::isWhitespace)) "\"$it\"" else it }
         }
@@ -118,7 +121,7 @@ object ReactNativeCommandRunner {
             val at = arguments.indexOfFirst { '%' in it }
             if (at >= 0) {
                 throw ExecutionException(
-                    "Argument ${at + 1} for ${File(executable).name} contains %, which cmd.exe would read as a variable on Windows. " +
+                    "Argument ${at + 1} for ${executableName(executable)} contains %, which cmd.exe would read as a variable on Windows. " +
                         "It wasn't run.",
                 )
             }

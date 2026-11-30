@@ -143,7 +143,10 @@ object TeamPresets {
         ) {
             throw InvalidPresets("$where.app must be a folder inside the project, relative to its root")
         }
-        if (projectRoot != null && AppDirectoryDiscovery.resolve(projectRoot, app) == null) {
+        // The file is shared across Windows, macOS and Linux: `apps\mobile` written on Windows is the same folder
+        // everywhere, so it's normalised before it's looked up, not after.
+        val appFolder = app.replace('\\', '/').trimEnd('/').ifEmpty { "." }
+        if (projectRoot != null && AppDirectoryDiscovery.resolve(projectRoot, appFolder) == null) {
             throw InvalidPresets("$where.app: folder \"$app\" doesn't exist in the project")
         }
 
@@ -161,7 +164,7 @@ object TeamPresets {
         return Preset(
             name = name,
             action = action,
-            app = app.replace('\\', '/').trimEnd('/').ifEmpty { "." },
+            app = appFolder,
             env = env,
             options = RunOptions(
                 clearCache = bool(o, "clearCache", where),
