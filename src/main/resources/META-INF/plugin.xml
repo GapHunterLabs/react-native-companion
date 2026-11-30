@@ -3,6 +3,7 @@
     <id>dev.gaphunter.reactnativecompanion</id>
     <name>React Native Companion</name>
     <vendor>Gap Hunter Labs</vendor>
+    <product-descriptor code="PREACTNATIVECOM" release-date="20261130" release-version="20261" optional="true"/>
     <description><![CDATA[
         <p>Run React Native and Expo apps from a tool window without freezing the IDE: run on
         Android or iOS, start the dev server, and build a release. Every process is started and

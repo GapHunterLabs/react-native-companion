@@ -56,6 +56,16 @@ class ReactNativeConsolePanelTest : BasePlatformTestCase() {
     private fun all(c: Component): List<Component> =
         listOf(c) + ((c as? Container)?.components.orEmpty().flatMap { all(it) })
 
+    /** "Project: Expo · npm Device:" read as one phrase: every label that names a field is set apart from the control before it. */
+    fun `test field labels are set apart from the control before them`() {
+        val labels = all(panel()).filterIsInstance<javax.swing.JLabel>()
+        for (name in listOf("App:", "Device:", "Environment:", "Preset:")) {
+            val label = labels.singleOrNull { it.text == name }
+            assertNotNull("label $name", label)
+            assertTrue("$name left gap was ${label!!.insets.left}", label.insets.left >= 8)
+        }
+    }
+
     private fun button(root: Component, startsWith: String): AbstractButton =
         all(root).filterIsInstance<AbstractButton>().firstOrNull { it.text?.startsWith(startsWith) == true }
             ?: error("no button starting with '$startsWith' in ${all(root).filterIsInstance<AbstractButton>().map { it.text }}")

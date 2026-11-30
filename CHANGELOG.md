@@ -69,6 +69,7 @@ for plugins with a paid tier. Everything the plugin did before stays free.
 
 ### Changed
 
+- New plugin icon, with a light and a dark variant.
 - `PRIVACY.md` describes the values the plugin keeps in the IDE's local
   settings, what it runs on your machine, and error reports.
 

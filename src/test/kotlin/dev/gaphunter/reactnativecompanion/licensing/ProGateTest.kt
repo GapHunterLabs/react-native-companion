@@ -59,16 +59,39 @@ class ProGateTest {
         assertFalse(ProGate.allow("Run Preset"))
     }
 
+    /**
+     * PRODUCT_CODE as compiled into CheckLicense. A `const val` is copied into this test class when it compiles, so
+     * reading it directly compares against a stale copy whenever only CheckLicense was recompiled.
+     */
+    private fun compiledProductCode(): String = CheckLicense::class.java.getField("PRODUCT_CODE").get(null) as String
+
     @Test
     fun `plugin xml descriptor and PRODUCT_CODE agree`() {
         val xml = File("src/main/resources/META-INF/plugin.xml").readText()
         val code = Regex("""<product-descriptor\s+code="([^"]+)"""").find(xml)?.groupValues?.get(1)
         if (code == null) {
-            assertEquals("no descriptor yet: the code must stay the placeholder no license matches", CheckLicense.PENDING_PRODUCT_CODE, CheckLicense.PRODUCT_CODE)
+            assertEquals("no descriptor yet: the code must stay the placeholder no license matches", CheckLicense.PENDING_PRODUCT_CODE, compiledProductCode())
         } else {
-            assertEquals(code, CheckLicense.PRODUCT_CODE)
+            assertEquals(code, compiledProductCode())
             assertTrue("Freemium: the free features must keep working without a license", Regex("""<product-descriptor[^>]*optional="true"""").containsMatchIn(xml))
         }
+    }
+
+    /**
+     * Marketplace rejects an update whose release-version doesn't share the leading digits of the plugin version
+     * (2026.1.x -> 20261), and the release date has to be a real yyyyMMdd date.
+     */
+    @Test
+    fun `the descriptor release version matches the plugin version`() {
+        val xml = File("src/main/resources/META-INF/plugin.xml").readText()
+        val descriptor = Regex("""<product-descriptor[^>]*/>""").find(xml)?.value ?: return
+        val version = File("gradle.properties").readLines().first { it.startsWith("version") }.substringAfter("=").trim()
+        val (year, minor) = Regex("""^(\d{4})\.(\d+)\.""").find(version)!!.destructured
+        val releaseVersion = Regex("""release-version="(\d+)"""").find(descriptor)?.groupValues?.get(1)
+        assertEquals("release-version for $version", year + minor, releaseVersion)
+        val date = Regex("""release-date="(\d{8})"""").find(descriptor)?.groupValues?.get(1)
+        assertTrue("release-date must be yyyyMMdd", date != null)
+        java.time.LocalDate.parse(date, java.time.format.DateTimeFormatter.BASIC_ISO_DATE)
     }
 
     @Test

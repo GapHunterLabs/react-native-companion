@@ -35,17 +35,15 @@ import java.util.Base64
  * free before stays free. Callers must treat null (LicensingFacade not
  * initialized yet) as NOT licensed -- see ProGate.
  *
- * PRODUCT_CODE is the code Marketplace assigns when this plugin is enrolled
- * in the Freemium pricing model. Until then it is [PENDING_PRODUCT_CODE], a
- * value no license can match, so every Pro feature stays closed; the
- * matching <product-descriptor> in plugin.xml has to carry the same value,
- * and ProGateTest fails if they ever disagree.
+ * PRODUCT_CODE is the code Marketplace assigned when this plugin was enrolled
+ * in the Freemium pricing model. The <product-descriptor> in plugin.xml has
+ * to carry the same value, and ProGateTest fails if they ever disagree.
  */
 object CheckLicense {
-    /** A value no license can match; only what ProGateTest expects while there is no descriptor. */
+    /** A value no license can match; what ProGateTest expects if the descriptor is ever removed. */
     const val PENDING_PRODUCT_CODE = "PENDING-MARKETPLACE-PRODUCT-CODE"
 
-    const val PRODUCT_CODE = PENDING_PRODUCT_CODE
+    const val PRODUCT_CODE = "PREACTNATIVECOM"
 
     private const val KEY_PREFIX = "key:"
     private const val STAMP_PREFIX = "stamp:"
