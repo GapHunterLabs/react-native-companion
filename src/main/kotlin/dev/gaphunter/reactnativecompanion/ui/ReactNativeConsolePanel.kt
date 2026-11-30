@@ -59,6 +59,7 @@ import javax.swing.SwingConstants
 private const val NO_ENV_PROFILE = "(none)"
 private const val NO_PRESET = "(no presets)"
 private const val KEY = "dev.gaphunter.reactnativecompanion.selection."
+private const val FIELD_GAP = 12
 
 /**
  * Deliberately plain buttons + combo boxes, not a custom-drawn UI -- this
@@ -80,7 +81,7 @@ class ReactNativeConsolePanel(private val project: Project) : JPanel(BorderLayou
     private val kindLabel = JLabel()
     private val appModel = DefaultComboBoxModel<String>()
     private val appCombo = JComboBox(appModel)
-    private val appLabel = JLabel("App:")
+    private val appLabel = fieldLabel("App:")
     private val deviceModel = DefaultComboBoxModel<DeviceTarget>()
     private val deviceCombo = JComboBox(deviceModel)
     private val envModel = DefaultComboBoxModel<String>()
@@ -119,7 +120,7 @@ class ReactNativeConsolePanel(private val project: Project) : JPanel(BorderLayou
         row1.add(kindLabel)
         row1.add(appLabel)
         row1.add(appCombo)
-        row1.add(JLabel("Device:"))
+        row1.add(fieldLabel("Device:"))
         row1.add(deviceCombo)
         row1.add(button("Refresh", "Re-read apps, devices, .env files and the team presets file") { refresh() })
         row1.add(button("Check Environment", "Check Node.js, the package manager, the Android SDK, Java, devices and the dev server port") { checkEnvironment() })
@@ -130,7 +131,7 @@ class ReactNativeConsolePanel(private val project: Project) : JPanel(BorderLayou
         row2.add(button("Start Dev Server", null) { run(Action.START) })
         clearCache.toolTipText = "Start the dev server with a clean bundler cache (--reset-cache / --clear)"
         row2.add(clearCache)
-        row2.add(JLabel("Environment:"))
+        row2.add(fieldLabel("Environment:"))
         row2.add(envCombo)
 
         val row3 = row()
@@ -147,7 +148,7 @@ class ReactNativeConsolePanel(private val project: Project) : JPanel(BorderLayou
         presetCombo.toolTipText = "Team presets from ${TeamPresets.FILE_NAME} at the project root"
         row4.add(multiButton)
         row4.add(emulatorButton)
-        row4.add(JLabel("Preset:"))
+        row4.add(fieldLabel("Preset:"))
         row4.add(presetCombo)
         row4.add(presetButton)
 
@@ -710,6 +711,9 @@ class ReactNativeConsolePanel(private val project: Project) : JPanel(BorderLayou
     // ---- helpers -----------------------------------------------------------------------------
 
     private fun row(): JPanel = JPanel(FlowLayout(FlowLayout.LEFT, 4, 2))
+
+    /** A label that names the field after it, set apart from the control before it so the row doesn't read as one phrase. */
+    private fun fieldLabel(text: String): JLabel = JLabel(text).apply { border = JBUI.Borders.emptyLeft(FIELD_GAP) }
 
     private fun button(text: String, tooltip: String?, onClick: () -> Unit): JButton =
         JButton(text).apply {

@@ -7,8 +7,9 @@ freezing the IDE.
 ![React Native Companion: Run React Native and Expo apps from a tool window, without freezing the IDE](docs/media/hero.gif)
 
 Each feature on its own:
-[Start the dev server](docs/media/01-dev-server.gif) ·
-[No IDE freeze](docs/media/02-keeps-editing.gif)
+[Check Environment](docs/media/01-check-environment.gif) ·
+[Team presets (Pro)](docs/media/02-team-presets.gif) ·
+[Log filters (Pro)](docs/media/03-log-filters.gif)
 
 ## Why it exists
 
