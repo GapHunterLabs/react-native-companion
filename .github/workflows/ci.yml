@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Unit and platform tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew test --console=plain
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: build/test-results/test/
+
+  ios-simulator:
+    name: iOS Simulator end to end (Expo)
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Create an Expo test app
+        run: |
+          cd "$RUNNER_TEMP"
+          npx --yes create-expo-app@latest expoapp --template blank-typescript
+          node -e "const f='expoapp/app.json';const j=require('./'+f);j.expo.ios.bundleIdentifier='com.gaphunter.rnce2e';j.expo.android.package='com.gaphunter.rnce2e';require('fs').writeFileSync(f,JSON.stringify(j,null,2))"
+      - name: Simulators available
+        run: xcrun simctl list devices available
+      - name: Run iOS from the plugin's own command planning
+        env:
+          RNC_E2E_PLATFORM: ios
+          RNC_E2E_APP: ${{ runner.temp }}/expoapp
+          RNC_E2E_DEVICE: auto
+          RNC_E2E_PACKAGE: com.gaphunter.rnce2e
+          RNC_E2E_MINUTES: "60"
+          CI: "1"
+        run: ./gradlew test --tests '*RealDeviceE2ETest*' --console=plain -i
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-e2e-results
+          path: build/test-results/test/
+
+  android-emulator:
+    name: Android emulator start and boot (Pro)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Install the emulator and create an AVD
+        run: |
+          # avdmanager and the emulator don't always agree on where AVDs live (~/.android vs ~/.config/.android):
+          # one folder for both, kept for the next steps, and a stop here if the emulator doesn't list the AVD.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" "emulator" "platform-tools" "system-images;android-35;google_apis;x86_64" > /dev/null
+          echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n rnc_e2e -k "system-images;android-35;google_apis;x86_64" -p "$ANDROID_AVD_HOME/rnc_e2e.avd" --force
+          AVDS="$("$ANDROID_HOME/emulator/emulator" -list-avds)"
+          echo "$AVDS"
+          echo "$AVDS" | grep -qx rnc_e2e || { echo "::error::the emulator doesn't list rnc_e2e in $ANDROID_AVD_HOME"; ls -la "$ANDROID_AVD_HOME" "$HOME/.config/.android/avd" 2>/dev/null; exit 1; }
+      - name: Start Emulator, as the Pro button does
+        env:
+          RNC_E2E_AVD: rnc_e2e
+          RNC_E2E_EMULATOR_ARGS: "-no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot"
+        run: ./gradlew test --tests '*EmulatorE2ETest*' --console=plain -i
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-e2e-results
+          path: build/test-results/test/

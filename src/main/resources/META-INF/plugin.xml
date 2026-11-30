@@ -5,26 +5,40 @@
     <vendor>Gap Hunter Labs</vendor>
     <description><![CDATA[
         <p>Run React Native and Expo apps from a tool window without freezing the IDE: run on
-        Android or iOS, start the dev server, and build a release, all built on
-        <code>OSProcessHandler</code>, IntelliJ's own asynchronous process API -- specifically
-        because the leading paid alternative has repeated, recent reports of freezing the IDE and
-        requiring thread dumps to recover.</p>
+        Android or iOS, start the dev server, and build a release. Every process is started and
+        read by IntelliJ's own asynchronous process API, because the leading paid alternative has
+        repeated, recent reports of freezing the IDE and requiring thread dumps to recover.</p>
         <p>Works with both toolchains, detected from <code>package.json</code>: React Native CLI
         projects run <code>react-native run-android</code> / <code>run-ios</code> /
-        <code>start</code>, and Expo projects -- the framework React Native's own docs recommend
-        for new apps -- run <code>expo run:android</code> / <code>run:ios</code> /
-        <code>start</code>.</p>
-        <p>Pick the Android device or iOS simulator to run on, from the real
-        <code>adb devices</code> / <code>xcrun simctl list devices</code> output. One-click
-        release builds, and environment profiles from your <code>.env*</code> files
-        (<code>ENVFILE</code>, the react-native-config convention) for React Native CLI
-        projects.</p>
+        <code>start</code>, and Expo projects (the framework React Native's own docs recommend
+        for new apps) run <code>expo run:android</code> / <code>run:ios</code> /
+        <code>start</code>, with the project's package manager (npm, Yarn, pnpm or Bun) and in
+        the right app folder of a monorepo.</p>
+        <ul>
+          <li>Every run in its own tab, with Stop, Restart and Clear. Stop ends the whole process
+          tree, and closing the project does too, so no dev server is left holding port 8081.</li>
+          <li>Pick the Android device or iOS simulator from the real <code>adb devices</code> /
+          <code>xcrun simctl</code> output. The plugin warns about a device of the other platform,
+          a device that was disconnected, or a dev server port that's already taken.</li>
+          <li>Check Environment: Node.js, the package manager, the Android SDK, Java and devices,
+          each with the fix when something is missing.</li>
+          <li>File references in the output are links, and a notification tells you when a long
+          build finishes or a run fails.</li>
+          <li>Release builds, and environment profiles from your <code>.env*</code> files
+          (<code>ENVFILE</code>, the react-native-config convention) for React Native CLI
+          projects.</li>
+        </ul>
+        <p><b>Pro:</b> run on several devices one after another, start an Android emulator and wait
+        until it has booted, filter the output by level and text with saved filters, export a
+        session log with secrets masked, and share team presets in a file committed with the
+        project. Everything else stays free.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <notificationGroup id="React Native Companion" displayType="BALLOON"/>
+        <errorHandler implementation="com.intellij.diagnostic.JetBrainsMarketplaceErrorReportSubmitter"/>
         <toolWindow id="React Native" secondary="true" anchor="bottom"
                     icon="/icons/toolWindow.svg"
                     factoryClass="dev.gaphunter.reactnativecompanion.ui.ReactNativeToolWindowFactory"/>
