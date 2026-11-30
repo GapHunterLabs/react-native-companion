@@ -69,6 +69,9 @@ class LogBuffer(private val capacity: Int = DEFAULT_CAPACITY) {
     private val lines = ArrayDeque<LogLine>()
     private val partial = mapOf(false to StringBuilder(), true to StringBuilder())
 
+    /** Per stream: the current line reached [MAX_LINE], so nothing more is kept until its newline. */
+    private val cut = mutableMapOf(false to false, true to false)
+
     /** Lines dropped from the start because the buffer was full. */
     var dropped: Long = 0
         private set
@@ -87,12 +90,28 @@ class LogBuffer(private val capacity: Int = DEFAULT_CAPACITY) {
                 '\n' -> {
                     completed += LogLine(pending.toString().removeSuffix("\r"), stderr)
                     pending.setLength(0)
+                    cut[stderr] = false
                 }
-                else -> if (pending.length < MAX_LINE) pending.append(ch)
+                else -> keep(pending, ch, stderr)
             }
         }
         completed.forEach { add(it) }
         return completed
+    }
+
+    /**
+     * Adds [ch] to the line unless the line was cut. The cut never splits an emoji or another character that takes two
+     * UTF-16 units: half of one shows as "?" in an exported file. Once cut, the rest of the line is dropped, so the
+     * kept text never jumps over the character that didn't fit.
+     */
+    private fun keep(pending: StringBuilder, ch: Char, stderr: Boolean) {
+        if (cut.getValue(stderr)) return
+        when {
+            pending.length >= MAX_LINE -> cut[stderr] = true
+            Character.isHighSurrogate(ch) && pending.length == MAX_LINE - 1 -> cut[stderr] = true // no room for its pair
+            Character.isLowSurrogate(ch) && (pending.isEmpty() || !Character.isHighSurrogate(pending.last())) -> {} // an orphan half
+            else -> pending.append(ch)
+        }
     }
 
     /** Flushes what's left without a final newline (the process ended). */
@@ -100,6 +119,7 @@ class LogBuffer(private val capacity: Int = DEFAULT_CAPACITY) {
     fun finish(): List<LogLine> {
         val completed = partial.entries.filter { it.value.isNotEmpty() }.map { LogLine(it.value.toString(), it.key) }
         partial.values.forEach { it.setLength(0) }
+        cut.keys.forEach { cut[it] = false }
         completed.forEach { add(it) }
         return completed
     }
@@ -111,6 +131,7 @@ class LogBuffer(private val capacity: Int = DEFAULT_CAPACITY) {
     fun clear() {
         lines.clear()
         partial.values.forEach { it.setLength(0) }
+        cut.keys.forEach { cut[it] = false }
         dropped = 0
     }
 
