@@ -5,6 +5,9 @@
 Security fixes are released for the latest version of React Native Companion published
 on JetBrains Marketplace. Update from the IDE: **Settings | Plugins | Installed**.
 
+Security support for React Native Companion is provided at least until
+**December 2031**.
+
 Earlier versions are not removed from JetBrains Marketplace, but they do not receive
 fixes: update to the latest version.
 

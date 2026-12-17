@@ -193,4 +193,6 @@ If this tool saved you time, a star on GitHub helps other developers find it: ht
 
 ## License
 
-Apache-2.0. See `LICENSE`.
+The source code is licensed under the Apache License 2.0. See `LICENSE`.
+
+The plugin published on JetBrains Marketplace is distributed under the [Gap Hunter Labs End User License Agreement](https://gaphunterlabs.com/eula/) ([Spanish](https://gaphunterlabs.com/es/eula/)). The EULA covers the paid license for the Pro features (bought on JetBrains Marketplace), warranty, liability, and support. It does not restrict any right the Apache License gives you over the source code.
