@@ -13,23 +13,20 @@ Each feature on its own:
 
 ## Why it exists
 
-Born from real evidence in JetBrains Marketplace reviews, not
-assumptions: the leading paid alternative in this space (React Native
-Console, ~430K downloads, paid) has a recent, severe, reproducible
-complaint ("severely impacting IDE performance... frequently becomes
-unresponsive... thread dumps are required") plus older reports of buggy
-iOS simulator integration and unreliable buttons. The same vendor's own
-free tier is rated higher than their paid one, suggesting the problem is
-implementation quality in the paid tier's extra features, not something
-inherent to the feature set.
+Running a React Native or Expo app from the IDE usually means a terminal
+for the dev server, another one for `run-android` or `run-ios`, and a
+device list that changes every time a phone is plugged in or an emulator
+starts. This plugin puts those commands in one tool window: a device
+picker, the dev server, and each run in its own tab. Builds that take
+minutes keep running in the background while you go on editing.
 
 ## Why built this way
 
 IntelliJ's platform already ships an asynchronous process API that reads
 a spawned process's output on background threads by construction. Using
 it (instead of e.g. blocking `Runtime.exec().waitFor()` calls on the UI
-thread) isn't an optimization here: it's the direct fix for the
-incumbent's #1 complaint. Same for the device/simulator picker: it parses
+thread) is what keeps the IDE responsive while Gradle, Xcode or Metro run
+for minutes. Same for the device/simulator picker: it parses
 the real, unmodified output of `adb devices -l` and
 `xcrun simctl list devices` rather than wrapping some other layer that
 could itself introduce bugs.
